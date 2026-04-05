@@ -10,6 +10,7 @@ import {
   Settings,
   GraduationCap,
   BookOpenText,
+  ArrowLeftRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ const navItems = [
   { label: "Academic Year", href: "/academic-year", icon: Calendar },
   { label: "Reports", href: "/reports", icon: BarChart3 },
   { label: "Curriculum", href: "/curriculum", icon: BookOpenText },
+  { label: "Exchange Requests", href: "/exchange-requests", icon: ArrowLeftRight },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

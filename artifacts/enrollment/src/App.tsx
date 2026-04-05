@@ -13,6 +13,7 @@ import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import Curriculum from "@/pages/Curriculum";
 import Integration from "@/pages/Integration";
+import ExchangeRequests from "@/pages/ExchangeRequests";
 
 const queryClient = new QueryClient();
 
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/reports" component={Reports} />
       <Route path="/curriculum" component={Curriculum} />
       <Route path="/integration" component={Integration} />
+      <Route path="/exchange-requests" component={ExchangeRequests} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>
