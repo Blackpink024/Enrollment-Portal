@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { db } from "@workspace/db";
 import { cmsPrograms, cmsSubjects, cmsCurriculumEntries, cmsSettings } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { mockEnrollments } from "../lib/mock-enrollments";
 
 const router = Router();
 
@@ -141,23 +142,6 @@ router.post("/integrations/curriculum/pull", async (_req: Request, res: Response
   });
 });
 
-const mockEnrollments = [
-  { section: "7-A", studentCount: 42, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "7-B", studentCount: 40, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "8-A", studentCount: 38, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "8-B", studentCount: 35, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "9-A", studentCount: 43, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "9-B", studentCount: 41, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "10-A", studentCount: 44, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "10-B", studentCount: 39, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "11-STEM-A", studentCount: 37, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "11-HUMSS-A", studentCount: 38, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "11-ABM-A", studentCount: 36, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "11-ICT-A", studentCount: 34, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "12-STEM-A", studentCount: 39, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-  { section: "12-ABM-A", studentCount: 40, academicYear: "2024-2025", semester: 1, subjectId: null, programId: null },
-];
-
 router.post("/integrations/enrollment-data/push", async (_req: Request, res: Response) => {
   const baseUrl = await getCmsBaseUrl();
   if (!baseUrl) {
@@ -165,24 +149,11 @@ router.post("/integrations/enrollment-data/push", async (_req: Request, res: Res
     return;
   }
 
-  const programs = await db.select().from(cmsPrograms);
-  const subjects = await db.select().from(cmsSubjects);
-  const entries = await db.select().from(cmsCurriculumEntries);
-
-  const enrollments = mockEnrollments.map((e) => {
-    const matchingEntry = entries.find(() => true);
-    const subjectId = matchingEntry?.subjectId ?? null;
-    const programId = matchingEntry?.programId ?? null;
-
-    const program = programs.find((p) => p.id === programId);
-    const subject = subjects.find((s) => s.id === subjectId);
-
-    return {
-      ...e,
-      subjectId: subject ? subject.id : null,
-      programId: program ? program.id : null,
-    };
-  });
+  const enrollments = mockEnrollments.map((e) => ({
+    ...e,
+    subjectId: null,
+    programId: null,
+  }));
 
   let result: unknown;
   try {
