@@ -3,12 +3,15 @@ import { db } from "@workspace/db";
 import { cmsPrograms, cmsSubjects, cmsCurriculumEntries, cmsSettings } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { mockEnrollments } from "../lib/mock-enrollments";
+import { isValidHttpsUrl } from "./settings";
 
 const router = Router();
 
 async function getCmsBaseUrl(): Promise<string | null> {
   const rows = await db.select().from(cmsSettings).where(eq(cmsSettings.key, "cms_base_url"));
-  return rows.length > 0 ? rows[0].value : null;
+  const value = rows.length > 0 ? rows[0].value : null;
+  if (!value || !isValidHttpsUrl(value)) return null;
+  return value;
 }
 
 router.post("/integrations/curriculum", async (req: Request, res: Response) => {
