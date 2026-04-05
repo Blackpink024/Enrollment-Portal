@@ -13,6 +13,8 @@ import {
   CircleCheck,
   CircleX,
   Send,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 
 type ExchangeRequest = {
@@ -74,6 +76,7 @@ export default function ExchangeRequests() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"incoming" | "outgoing" | "new">("incoming");
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [retryLoading, setRetryLoading] = useState<number | null>(null);
   const [newType, setNewType] = useState<"send_enrollment" | "pull_schedules">("send_enrollment");
   const [isCreating, setIsCreating] = useState(false);
 
@@ -139,6 +142,24 @@ export default function ExchangeRequests() {
     }
   }
 
+  async function retryNotify(id: number) {
+    setRetryLoading(id);
+    try {
+      const res = await fetch(`/api/integrations/exchange-requests/${id}/retry-notify`, { method: "POST" });
+      const data = await res.json();
+      if (data.notified) {
+        toast({ title: "CMS notified", description: "The CMS has received the request and is pending approval." });
+      } else {
+        toast({ title: "CMS still unreachable", description: data.notifyError ?? "Notification failed. Try again later.", variant: "destructive" });
+      }
+      await load();
+    } catch {
+      toast({ title: "Network error", variant: "destructive" });
+    } finally {
+      setRetryLoading(null);
+    }
+  }
+
   async function createOutgoing() {
     setIsCreating(true);
     try {
@@ -149,10 +170,17 @@ export default function ExchangeRequests() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: "Failed to send request", description: data.error ?? "Unknown error", variant: "destructive" });
+        toast({ title: "Failed to create request", description: data.error ?? "Unknown error", variant: "destructive" });
         return;
       }
-      toast({ title: "Request sent to CMS", description: "Waiting for CMS admin to approve." });
+      if (data.notified === false) {
+        toast({
+          title: "Request saved — CMS not notified yet",
+          description: "The request is pending. Use the Retry button to notify the CMS when it's available.",
+        });
+      } else {
+        toast({ title: "Request sent to CMS", description: "Waiting for CMS admin to approve." });
+      }
       setTab("outgoing");
       await load();
     } catch {
@@ -289,24 +317,53 @@ export default function ExchangeRequests() {
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {outgoing.map((r) => (
-                  <div key={r.id} className="px-5 py-4">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-sm font-semibold text-foreground">
-                        {REQUEST_TYPE_LABELS[r.request_type] ?? r.request_type}
-                      </span>
-                      <StatusBadge status={r.status} />
+                {outgoing.map((r) => {
+                  const unnotified = r.status === "pending" && r.message !== null;
+                  return (
+                    <div key={r.id} className="px-5 py-4 flex items-start gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center flex-wrap gap-2 mb-0.5">
+                          <span className="text-sm font-semibold text-foreground">
+                            {REQUEST_TYPE_LABELS[r.request_type] ?? r.request_type}
+                          </span>
+                          <StatusBadge status={r.status} />
+                          {unnotified && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                              <AlertTriangle className="w-3 h-3" /> CMS not notified
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {REQUEST_TYPE_DESCRIPTIONS[r.request_type]} · Request ID: <span className="font-mono">{r.id}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          Sent {formatTime(r.created_at)}
+                          {r.resolved_at && ` · Resolved ${formatTime(r.resolved_at)}`}
+                          {unnotified && r.message && (
+                            <span className="text-amber-600"> · {r.message}</span>
+                          )}
+                          {!unnotified && r.message && (
+                            <span className="text-red-600"> · {r.message}</span>
+                          )}
+                        </div>
+                      </div>
+                      {unnotified && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => retryNotify(r.id)}
+                          disabled={retryLoading === r.id}
+                          className="gap-1.5 shrink-0 text-amber-700 border-amber-200 hover:bg-amber-50"
+                        >
+                          {retryLoading === r.id
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            : <RotateCcw className="w-3.5 h-3.5" />}
+                          Retry
+                        </Button>
+                      )}
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      {REQUEST_TYPE_DESCRIPTIONS[r.request_type]} · Request ID: <span className="font-mono">{r.id}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      Sent {formatTime(r.created_at)}
-                      {r.resolved_at && ` · Resolved ${formatTime(r.resolved_at)}`}
-                      {r.message && <span className="text-red-600"> · {r.message}</span>}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

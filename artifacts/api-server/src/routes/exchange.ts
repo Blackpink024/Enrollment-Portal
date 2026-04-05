@@ -157,6 +157,9 @@ router.post("/integrations/exchange-requests", async (req: Request, res: Respons
   );
   const localRequest = rows[0];
 
+  let notified = true;
+  let notifyError: string | null = null;
+
   try {
     const response = await fetch(`${cmsBaseUrl}/api/integrations/incoming-exchange-request`, {
       method: "POST",
@@ -172,23 +175,69 @@ router.post("/integrations/exchange-requests", async (req: Request, res: Respons
 
     if (!response.ok) {
       const text = await response.text().catch(() => "");
-      await pool.query(
-        "UPDATE exchange_requests SET status='rejected', message=$1 WHERE id=$2",
-        [`CMS rejected: ${response.status} ${text}`, localRequest.id]
-      );
-      res.status(502).json({ error: `CMS responded with ${response.status}` });
-      return;
+      notifyError = `CMS not notified: ${response.status}${text ? ` — ${text.slice(0, 200)}` : ""}`;
+      notified = false;
     }
   } catch (err) {
+    notifyError = `CMS not notified: ${(err as Error).message}`;
+    notified = false;
+  }
+
+  if (!notified && notifyError) {
     await pool.query(
-      "UPDATE exchange_requests SET status='rejected', message=$1 WHERE id=$2",
-      [`Failed to reach CMS: ${(err as Error).message}`, localRequest.id]
+      "UPDATE exchange_requests SET message=$1 WHERE id=$2",
+      [notifyError, localRequest.id]
     );
-    res.status(502).json({ error: `Failed to reach CMS: ${(err as Error).message}` });
+    const { rows: updated } = await pool.query("SELECT * FROM exchange_requests WHERE id=$1", [localRequest.id]);
+    res.status(201).json({ request: updated[0], notified: false, notifyError });
     return;
   }
 
-  res.status(201).json({ request: localRequest });
+  res.status(201).json({ request: localRequest, notified: true });
+});
+
+router.post("/integrations/exchange-requests/:id/retry-notify", async (req: Request, res: Response) => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const { rows } = await pool.query("SELECT * FROM exchange_requests WHERE id=$1", [id]);
+  if (rows.length === 0) { res.status(404).json({ error: "Request not found" }); return; }
+
+  const request = rows[0];
+  if (request.direction !== "outgoing") { res.status(400).json({ error: "Can only retry outgoing requests" }); return; }
+  if (request.status !== "pending") { res.status(409).json({ error: "Request is no longer pending" }); return; }
+
+  const cmsBaseUrl = await getCmsBaseUrl();
+  if (!cmsBaseUrl) { res.status(400).json({ error: "CMS base URL not configured" }); return; }
+
+  try {
+    const response = await fetch(`${cmsBaseUrl}/api/integrations/incoming-exchange-request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestType: request.request_type,
+        systemName: "enrollment",
+        callbackUrl: request.callback_url ?? getOurBaseUrl(),
+        originRequestId: request.id,
+        requestedAt: request.requested_at ?? new Date().toISOString(),
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      const notifyError = `CMS not notified: ${response.status}${text ? ` — ${text.slice(0, 200)}` : ""}`;
+      await pool.query("UPDATE exchange_requests SET message=$1 WHERE id=$2", [notifyError, id]);
+      res.json({ retried: true, notified: false, notifyError });
+      return;
+    }
+
+    await pool.query("UPDATE exchange_requests SET message=NULL WHERE id=$1", [id]);
+    res.json({ retried: true, notified: true });
+  } catch (err) {
+    const notifyError = `CMS not notified: ${(err as Error).message}`;
+    await pool.query("UPDATE exchange_requests SET message=$1 WHERE id=$2", [notifyError, id]);
+    res.json({ retried: true, notified: false, notifyError });
+  }
 });
 
 router.post("/integrations/exchange-requests/:id/approve", async (req: Request, res: Response) => {
