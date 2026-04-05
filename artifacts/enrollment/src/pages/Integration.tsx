@@ -54,7 +54,12 @@ export default function Integration() {
       const res = await fetch("/api/integrations/curriculum/pull", { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: "Pull failed", description: data.error ?? "Unknown error", variant: "destructive" });
+        const detail = data.detail ? ` — ${JSON.stringify(data.detail)}` : "";
+        toast({
+          title: "Pull failed",
+          description: (data.error ?? "Unknown error") + detail,
+          variant: "destructive",
+        });
         return;
       }
       toast({
@@ -74,7 +79,12 @@ export default function Integration() {
       const res = await fetch("/api/integrations/enrollment-data/push", { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: "Push failed", description: data.error ?? "Unknown error", variant: "destructive" });
+        const detail = data.detail ? ` — ${JSON.stringify(data.detail)}` : "";
+        toast({
+          title: "Push failed",
+          description: (data.error ?? "Unknown error") + detail,
+          variant: "destructive",
+        });
         return;
       }
       const msg = data.message ?? `Sent to CMS (received: ${data.received ?? "?"})`;

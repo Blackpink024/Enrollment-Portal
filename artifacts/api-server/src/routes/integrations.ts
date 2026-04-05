@@ -79,11 +79,11 @@ router.post("/integrations/curriculum/pull", async (_req: Request, res: Response
 
   let data: { programs?: unknown[]; subjects?: unknown[]; curriculumEntries?: unknown[] };
   try {
-    const response = await fetch(`${baseUrl}/api/integrations/curriculum`, {
-      headers: { "Content-Type": "application/json" },
-    });
+    const response = await fetch(`${baseUrl}/api/integrations/curriculum`);
     if (!response.ok) {
-      res.status(502).json({ error: `CMS responded with status ${response.status}` });
+      let body: unknown = null;
+      try { body = await response.json(); } catch { /* ignore */ }
+      res.status(502).json({ error: `CMS responded with status ${response.status}`, detail: body });
       return;
     }
     data = await response.json() as typeof data;
@@ -165,11 +165,13 @@ router.post("/integrations/enrollment-data/push", async (_req: Request, res: Res
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enrollments }),
     });
-    result = await response.json();
+    let body: unknown = null;
+    try { body = await response.json(); } catch { /* ignore */ }
     if (!response.ok) {
-      res.status(502).json({ error: `CMS responded with status ${response.status}`, detail: result });
+      res.status(502).json({ error: `CMS responded with status ${response.status}`, detail: body });
       return;
     }
+    result = body;
   } catch (err) {
     res.status(502).json({ error: `Failed to reach CMS: ${(err as Error).message}` });
     return;
