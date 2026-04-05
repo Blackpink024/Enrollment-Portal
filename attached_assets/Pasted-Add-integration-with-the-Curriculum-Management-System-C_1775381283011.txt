@@ -1,0 +1,75 @@
+Add integration with the Curriculum Management System (CMS) to this existing Enrollment System. Do NOT rebuild the app — only add the integration layer on top of what already exists.
+
+Step 1 — Expose enrollment data so the CMS can pull from us
+
+Make sure this endpoint exists and is publicly accessible (no auth required):
+
+GET /api/enrollments
+
+It must return data in one of these two formats (either is accepted):
+
+[
+  {
+    "section": "BSCS-1A",
+    "studentCount": 35,
+    "academicYear": "2025-2026",
+    "semester": 1,
+    "subjectId": 1,
+    "programId": 1
+  }
+]
+
+or wrapped:
+
+{ "enrollments": [ ...same array... ] }
+
+Step 2 — Add an endpoint to receive curriculum data pushed from the CMS
+
+POST /api/integrations/curriculum
+
+Expected JSON body:
+
+{
+  "programs": [
+    { "id": 1, "code": "BSCS", "name": "BS Computer Science", "college": "CCS", "years": 4 }
+  ],
+  "subjects": [
+    { "id": 1, "code": "CS101", "name": "Programming 1" }
+  ],
+  "curriculumEntries": [
+    { "id": 1, "programId": 1, "subjectId": 1, "yearLevel": 1, "semester": 1 }
+  ]
+}
+
+Store this in local database tables (e.g. cms_programs, cms_subjects, cms_curriculum_entries). Return { "received": true } with HTTP 200.
+
+Step 3 — Add a Settings section for the integration
+
+Add a field to save the CMS base URL (e.g. https://curriculum-builder-pro.replit.app). Store it in the database or localStorage. Add two action buttons:
+
+Pull Curriculum from CMS — calls GET <CMS_URL>/api/integrations/curriculum and saves the result locally into the tables from Step 2.
+
+Push Enrollment Data to CMS — reads all enrollment records from the local database and sends them to:
+
+POST <CMS_URL>/api/integrations/enrollment-data
+
+with this body:
+
+{
+  "enrollments": [
+    {
+      "section": "BSCS-1A",
+      "studentCount": 35,
+      "academicYear": "2025-2026",
+      "semester": 1,
+      "subjectId": 1,
+      "programId": 1
+    }
+  ]
+}
+
+subjectId and programId must use the id values received from the CMS curriculum data (from Step 2). Use null if unknown. The CMS will return { "received": N, "message": "..." } with HTTP 201 on success.
+
+Step 4 — Show received curriculum data in the UI
+
+Add a read-only view (e.g. a Curriculum tab or panel in the sidebar) showing the programs and subjects received from the CMS, so staff can reference the correct program and subject when creating or editing enrollment records.
