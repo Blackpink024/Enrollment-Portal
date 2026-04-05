@@ -10,6 +10,7 @@ const pageTitles: Record<string, string[]> = {
   "/sections": ["Overview", "Sections / Classes"],
   "/academic-year": ["Overview", "Academic Year"],
   "/reports": ["Overview", "Reports"],
+  "/curriculum": ["Overview", "Curriculum"],
   "/settings": ["Overview", "Settings"],
 };
 
