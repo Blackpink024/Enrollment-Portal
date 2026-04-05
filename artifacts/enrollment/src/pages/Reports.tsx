@@ -153,6 +153,56 @@ export default function Reports() {
               </table>
             </div>
           </div>
+
+          {/* Enrollment by Section breakdown */}
+          <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden lg:col-span-2">
+            <div className="px-5 py-3.5 border-b border-border">
+              <h2 className="text-base font-semibold text-foreground">Enrollment by Section</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40">
+                  <tr>
+                    {["Section", "Grade Level", "Adviser", "Room", "Enrolled", "Capacity", "Available", "Fill Rate"].map((h) => (
+                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {sections.map((section) => {
+                    const fillRate = section.capacity > 0 ? Math.round((section.enrolled / section.capacity) * 100) : 0;
+                    const available = section.capacity - section.enrolled;
+                    return (
+                      <tr key={section.id} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-4 py-3 font-semibold text-foreground">{section.sectionName}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{section.gradeLevel}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{section.adviser}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{section.room}</td>
+                        <td className="px-4 py-3 text-center font-medium text-foreground">{section.enrolled}</td>
+                        <td className="px-4 py-3 text-center text-muted-foreground">{section.capacity}</td>
+                        <td className="px-4 py-3 text-center text-muted-foreground">{available}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden w-16">
+                              <div
+                                className={`h-full rounded-full ${fillRate >= 95 ? "bg-red-500" : fillRate >= 80 ? "bg-amber-500" : "bg-green-500"}`}
+                                style={{ width: `${fillRate}%` }}
+                              />
+                            </div>
+                            <span className={`text-xs font-medium ${fillRate >= 90 ? "text-red-600" : fillRate >= 70 ? "text-amber-600" : "text-green-600"}`}>
+                              {fillRate}%
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </AppLayout>
