@@ -61,8 +61,8 @@ async function executeOutgoingTransfer(request: Record<string, unknown>) {
     });
     if (!response.ok) throw new Error(`CMS responded with ${response.status}`);
   } else if (request.request_type === "pull_schedules") {
-    const response = await fetch(`${cmsBaseUrl}/api/schedules`);
-    if (!response.ok) throw new Error(`CMS responded with ${response.status}`);
+    // The CMS pushes schedule data to our GET /api/schedules endpoint after approval.
+    // No outbound call needed — the CMS handles the transfer on their side.
   }
 }
 
