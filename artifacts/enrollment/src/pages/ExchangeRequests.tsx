@@ -147,6 +147,10 @@ export default function ExchangeRequests() {
     try {
       const res = await fetch(`/api/integrations/exchange-requests/${id}/retry-notify`, { method: "POST" });
       const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Retry failed", description: data.error ?? "Unknown error", variant: "destructive" });
+        return;
+      }
       if (data.notified) {
         toast({ title: "CMS notified", description: "The CMS has received the request and is pending approval." });
       } else {
