@@ -14,6 +14,10 @@ export function AppLayout({ children }: AppLayoutProps) {
         <main className="flex-1 p-6 bg-background overflow-auto">
           {children}
         </main>
+        <footer className="px-6 py-3 bg-background border-t border-border flex items-center justify-between text-xs text-muted-foreground">
+          <span>v1.0.0 Build 1</span>
+          <span>Enrollment System © 2026 All Rights Reserved</span>
+        </footer>
       </div>
     </div>
   );
