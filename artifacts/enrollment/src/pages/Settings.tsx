@@ -1,11 +1,50 @@
+import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Link2, Eye, EyeOff, CheckCircle2 } from "lucide-react";
 
 export default function Settings() {
+  const { toast } = useToast();
+  const [cmsUrl, setCmsUrl] = useState("");
+  const [showUrl, setShowUrl] = useState(false);
+  const [isSavingUrl, setIsSavingUrl] = useState(false);
+  const [urlSaved, setUrlSaved] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/settings/cms-url")
+      .then((r) => r.json())
+      .then((d) => { if (d.cmsBaseUrl) setCmsUrl(d.cmsBaseUrl); })
+      .catch(() => {});
+  }, []);
+
+  async function saveCmsUrl() {
+    if (!cmsUrl.trim()) {
+      toast({ title: "URL is required", variant: "destructive" });
+      return;
+    }
+    setIsSavingUrl(true);
+    try {
+      const res = await fetch("/api/settings/cms-url", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cmsBaseUrl: cmsUrl.trim() }),
+      });
+      if (!res.ok) throw new Error("Failed to save");
+      setUrlSaved(true);
+      toast({ title: "CMS URL saved successfully" });
+      setTimeout(() => setUrlSaved(false), 2000);
+    } catch {
+      toast({ title: "Failed to save CMS URL", variant: "destructive" });
+    } finally {
+      setIsSavingUrl(false);
+    }
+  }
+
   return (
     <AppLayout>
       <div className="max-w-2xl">
@@ -73,6 +112,48 @@ export default function Settings() {
                 </div>
                 <Switch defaultChecked />
               </div>
+            </div>
+          </div>
+
+          {/* CMS Integration */}
+          <div className="bg-white rounded-xl border border-border shadow-sm p-5">
+            <div className="flex items-center gap-2 mb-1">
+              <Link2 className="w-4 h-4 text-primary" />
+              <h2 className="text-base font-semibold text-foreground">CMS Integration</h2>
+            </div>
+            <p className="text-xs text-muted-foreground mb-4">
+              Base URL of the Curriculum Management System used for data sync.
+            </p>
+            <div>
+              <Label className="text-sm font-medium">CMS Base URL</Label>
+              <div className="flex gap-2 mt-1.5">
+                <div className="relative flex-1">
+                  <Input
+                    type={showUrl ? "text" : "password"}
+                    placeholder="https://curriculum-builder-pro.replit.app"
+                    value={cmsUrl}
+                    onChange={(e) => setCmsUrl(e.target.value)}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowUrl((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    tabIndex={-1}
+                  >
+                    {showUrl ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <Button onClick={saveCmsUrl} disabled={isSavingUrl} variant="outline" className="shrink-0 gap-1.5">
+                  {isSavingUrl ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : urlSaved ? (
+                    <CheckCircle2 className="w-4 h-4 text-green-500" />
+                  ) : null}
+                  {urlSaved ? "Saved" : "Save"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">Enter the base URL with no trailing slash.</p>
             </div>
           </div>
 
