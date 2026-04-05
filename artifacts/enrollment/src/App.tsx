@@ -12,6 +12,7 @@ import AcademicYear from "@/pages/AcademicYear";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import Curriculum from "@/pages/Curriculum";
+import Integration from "@/pages/Integration";
 
 const queryClient = new QueryClient();
 
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/academic-year" component={AcademicYear} />
       <Route path="/reports" component={Reports} />
       <Route path="/curriculum" component={Curriculum} />
+      <Route path="/integration" component={Integration} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>
