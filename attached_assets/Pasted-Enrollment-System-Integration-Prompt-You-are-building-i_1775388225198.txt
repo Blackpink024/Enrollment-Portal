@@ -1,0 +1,141 @@
+Enrollment System — Integration Prompt
+You are building integration features for an Enrollment System that must connect to a Curriculum Management System (CMS) via a two-way request/approval handshake. Neither side pushes or pulls data directly — one side makes a request, the other approves it, and only then does the transfer happen.
+
+How the handshake works
+Enrollment System                      Curriculum Management System (CMS)
+─────────────────                      ───────────────────────────────────
+Option A — CMS initiates:
+                                       Admin clicks "Request to Send/Pull"
+POST /api/integrations/                ──────────────────────────────────►
+  incoming-exchange-request            Save as pending, show to admin
+Admin sees it, clicks Approve/Reject
+If Approved → execute transfer
+POST /:originRequestId/status ────────────────────────────────────────►
+                                       CMS marks its outgoing as resolved
+Option B — Enrollment initiates:
+POST {cmsUrl}/api/integrations/
+  incoming-exchange-request ──────────────────────────────────────────►
+                                       CMS admin sees it, clicks Approve
+                                       Transfer executes
+                                       POST /:originRequestId/status ──►
+Mark our outgoing as approved/rejected
+
+Endpoints YOU must implement
+1. Receive a request from CMS
+POST /api/integrations/incoming-exchange-request
+
+Called by the CMS when it wants to initiate a data exchange. Save it as a pending incoming request that your admin can review and approve or reject.
+
+Request body:
+
+{
+  "requestType": "send_enrollment",
+  "systemName": "curriculum_management",
+  "callbackUrl": "https://cms-base-url.com",
+  "originRequestId": 42,
+  "requestedAt": "2026-04-05T10:30:00.000Z"
+}
+
+Field	Type	Notes
+requestType	string	One of: send_curriculum, pull_schedules, send_enrollment, pull_enrollment
+systemName	string	Always "curriculum_management" from the CMS
+callbackUrl	string	CMS base URL — use this to send your status callback
+originRequestId	number	CMS's local ID — echo it back in the status callback URL
+requestedAt	string	ISO timestamp
+Response:
+
+{ "received": true, "id": 7 }
+
+Return HTTP 201. Return 400 if validation fails.
+
+2. Receive a status update from CMS (for YOUR outgoing requests)
+POST /api/integrations/incoming-exchange-request/:originRequestId/status
+
+When your system sends a request to the CMS and their admin approves or rejects it, the CMS POSTs here. The :originRequestId is the ID you got when you created your outgoing request.
+
+Request body:
+
+{ "status": "approved", "message": null }
+
+or
+
+{ "status": "rejected", "message": "Transfer failed: endpoint unreachable." }
+
+Response:
+
+{ "updated": true }
+
+Important guards to enforce:
+
+Request must exist → 404 if not
+direction must be "outgoing" (a request your system originated) → 400 if not
+status must still be "pending" → 409 if already resolved (prevents replay)
+On approval: execute the actual data transfer (e.g., pull curriculum from CMS), then update your record to approved or rejected based on transfer success.
+
+3. Serve your enrollment data (for CMS to pull)
+GET /api/enrollments
+
+The CMS calls this when pulling enrollment data after a pull_enrollment request is approved.
+
+Response:
+
+[
+  {
+    "subjectId": 3,
+    "programId": 1,
+    "section": "A",
+    "studentCount": 35,
+    "academicYear": "2025-2026",
+    "semester": 1
+  }
+]
+
+Can also be wrapped: { "enrollments": [ ... ] }
+
+4. Receive curriculum data pushed by CMS
+POST /api/integrations/curriculum
+
+Called by the CMS when pushing curriculum data after a send_curriculum request is approved.
+
+Request body:
+
+{
+  "programs": [{ "id": 1, "name": "BS Computer Science", "code": "BSCS" }],
+  "subjects": [{ "id": 5, "name": "Data Structures", "code": "CS201" }],
+  "curriculumEntries": [{ "programId": 1, "subjectId": 5, "yearLevel": 2, "semester": 1 }]
+}
+
+Response: { "received": true } — HTTP 200
+
+CMS endpoints YOU will call
+To initiate a request TO the CMS:
+POST {cmsBaseUrl}/api/integrations/incoming-exchange-request
+
+{
+  "requestType": "pull_enrollment",
+  "systemName": "enrollment",
+  "callbackUrl": "https://your-enrollment-system.com",
+  "originRequestId": 15
+}
+
+Where originRequestId is your local ID for the pending outgoing record you created. When the CMS admin responds, they will call back to:
+
+POST https://your-enrollment-system.com/api/integrations/incoming-exchange-request/15/status
+
+Request types and what each means
+requestType	Who initiates	Transfer on approval
+send_curriculum	CMS initiates	CMS pushes to your POST /api/integrations/curriculum
+pull_enrollment	CMS initiates	CMS pulls from your GET /api/enrollments
+send_enrollment	You initiate	You push enrollment data to the CMS
+pull_schedules	You initiate	You pull schedule data from the CMS
+Transfer correctness rules
+Never mark a request as approved before the transfer completes. If the transfer fails, mark it rejected and send "rejected" in the status callback with an error message.
+After approving an incoming request, immediately call the CMS status callback with the final result.
+Callbacks are best-effort — if the callback POST fails (network error), log it but don't fail the local record update.
+Admin UI requirements
+Your system needs a panel where admins can:
+
+See all incoming pending requests with Approve and Reject buttons
+See all outgoing requests and their current status (pending / approved / rejected)
+Initiate new outgoing requests to the CMS (send enrollment data, pull schedules, etc.)
+Poll for new requests every 30 seconds or show a refresh button
