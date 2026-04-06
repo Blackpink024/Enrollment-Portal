@@ -127,6 +127,35 @@ const initPromise: Promise<void> = (async () => {
       ('REQ-2024-0008','Nikki Reyes','Grade 7','7-B','2024-06-08','Approved','All requirements complete')
     ON CONFLICT (reference_no) DO NOTHING
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS enrolled_students (
+      id SERIAL PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      grade_level TEXT NOT NULL,
+      section TEXT NOT NULL,
+      enrolled_date TEXT,
+      academic_year TEXT NOT NULL,
+      semester TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Enrolled',
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE (student_id, academic_year, semester)
+    )
+  `);
+  await pool.query(`
+    INSERT INTO enrolled_students (student_id, student_name, grade_level, section, enrolled_date, academic_year, semester, status)
+    VALUES
+      ('2024-0001','Maria Santos','Grade 11','11-STEM-A','2024-06-10','2024-2025','1st Semester','Enrolled'),
+      ('2024-0002','Juan Dela Cruz','Grade 10','10-A','2024-06-10','2024-2025','1st Semester','Enrolled'),
+      ('2024-0003','Angelica Reyes','Grade 12','12-ABM-A','2024-06-11','2024-2025','1st Semester','Enrolled'),
+      ('2024-0005','Patricia Lim','Grade 11','11-HUMSS-A','2024-06-11','2024-2025','1st Semester','Enrolled'),
+      ('2024-0006','Ramon Mendoza','Grade 10','10-B','2024-06-12','2024-2025','1st Semester','Enrolled'),
+      ('2024-0007','Sophia Tan','Grade 8','8-A','2024-06-12','2024-2025','1st Semester','Dropped'),
+      ('2024-0009','Isabella Cruz','Grade 7','7-A','2024-06-13','2024-2025','1st Semester','Enrolled'),
+      ('2024-0010','Daniel Aquino','Grade 11','11-ICT-A','2024-06-13','2024-2025','1st Semester','Transferred')
+    ON CONFLICT (student_id, academic_year, semester) DO NOTHING
+  `);
 })();
 
 // Middleware: wait for tables to be ready; return 503 if init failed
@@ -402,6 +431,121 @@ router.patch("/enrollment-requests/:id", async (req: Request, res: Response) => 
     [status, remarks ?? null, id]
   );
   res.json({ request: rows[0] });
+});
+
+// ─── Enrolled Students ────────────────────────────────────────────────────────
+
+router.get("/enrolled-students", async (req: Request, res: Response) => {
+  const { search, grade, status, semester } = req.query as Record<string, string>;
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  let i = 1;
+
+  if (search) {
+    conditions.push(`(
+      LOWER(student_name) LIKE $${i} OR
+      student_id ILIKE $${i} OR
+      LOWER(section) LIKE $${i}
+    )`);
+    params.push(`%${search.toLowerCase()}%`);
+    i++;
+  }
+  if (grade && grade !== "All Grades") {
+    conditions.push(`grade_level = $${i++}`);
+    params.push(grade);
+  }
+  if (status && status !== "All Status") {
+    conditions.push(`status = $${i++}`);
+    params.push(status);
+  }
+  if (semester && semester !== "All Semesters") {
+    conditions.push(`semester = $${i++}`);
+    params.push(semester);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const { rows } = await pool.query(
+    `SELECT * FROM enrolled_students ${where} ORDER BY enrolled_date DESC, id DESC`,
+    params
+  );
+  res.json({ enrolledStudents: rows });
+});
+
+// ─── Dashboard Summary ────────────────────────────────────────────────────────
+// Returns aggregated counts across all core tables for the dashboard banner.
+
+router.get("/dashboard-summary", async (_req: Request, res: Response) => {
+  const [studentsRes, sectionsRes, enrolledRes, activeYearRes] = await Promise.all([
+    pool.query("SELECT COUNT(*) FROM students"),
+    pool.query("SELECT COUNT(*) FROM sections WHERE status = 'Active'"),
+    pool.query("SELECT COUNT(*) FROM enrolled_students WHERE status = 'Enrolled'"),
+    pool.query("SELECT year, semester FROM academic_years WHERE status = 'Active' LIMIT 1"),
+  ]);
+
+  res.json({
+    totalStudents: parseInt(studentsRes.rows[0].count, 10),
+    totalSections: parseInt(sectionsRes.rows[0].count, 10),
+    totalEnrolled: parseInt(enrolledRes.rows[0].count, 10),
+    activeYear: activeYearRes.rows[0] ?? null,
+  });
+});
+
+// ─── Reports Summary ──────────────────────────────────────────────────────────
+// Returns per-grade enrollment stats for the Reports page.
+
+router.get("/reports-summary", async (_req: Request, res: Response) => {
+  const [sectionsRes, studentsRes, enrolledRes, requestsRes] = await Promise.all([
+    pool.query(`
+      SELECT grade_level,
+             COUNT(*) AS section_count,
+             SUM(capacity) AS capacity
+      FROM sections
+      GROUP BY grade_level
+    `),
+    pool.query(`
+      SELECT grade_level, COUNT(*) AS student_count
+      FROM students
+      GROUP BY grade_level
+    `),
+    pool.query(`
+      SELECT grade_level, COUNT(*) AS enrolled_count
+      FROM enrolled_students
+      WHERE status = 'Enrolled'
+      GROUP BY grade_level
+    `),
+    pool.query(`
+      SELECT status, COUNT(*) AS count
+      FROM enrollment_requests
+      GROUP BY status
+    `),
+  ]);
+
+  const grades = ["Grade 7", "Grade 8", "Grade 9", "Grade 10", "Grade 11", "Grade 12"];
+
+  const sectionMap = Object.fromEntries(sectionsRes.rows.map((r) => [r.grade_level, { sections: parseInt(r.section_count, 10), capacity: parseInt(r.capacity, 10) }]));
+  const studentMap = Object.fromEntries(studentsRes.rows.map((r) => [r.grade_level, parseInt(r.student_count, 10)]));
+  const enrolledMap = Object.fromEntries(enrolledRes.rows.map((r) => [r.grade_level, parseInt(r.enrolled_count, 10)]));
+  const requestMap = Object.fromEntries(requestsRes.rows.map((r) => [r.status, parseInt(r.count, 10)]));
+
+  const byGrade = grades.map((grade) => ({
+    grade,
+    sections: sectionMap[grade]?.sections ?? 0,
+    capacity: sectionMap[grade]?.capacity ?? 0,
+    totalStudents: studentMap[grade] ?? 0,
+    enrolled: enrolledMap[grade] ?? 0,
+  }));
+
+  const requestsByStatus = ["Pending", "Approved", "Rejected", "For Review"].map((status) => ({
+    status,
+    count: requestMap[status] ?? 0,
+  }));
+
+  // All-sections detail for the bottom table
+  const { rows: allSections } = await pool.query(
+    "SELECT * FROM sections ORDER BY grade_level, section_name"
+  );
+
+  res.json({ byGrade, requestsByStatus, allSections });
 });
 
 export default router;

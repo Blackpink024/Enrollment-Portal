@@ -6,7 +6,7 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 
 ## Artifacts
 
-- **Enrollment System** (`artifacts/enrollment`) — Frontend-only React + Vite web app at `/`. School Management System Enrollment module with blue sidebar layout matching the SMS template. Uses mock data (no backend). Pages: Dashboard, Students, Enrollment Requests, Enrolled Students, Sections/Classes, Academic Year, Reports, Settings.
+- **Enrollment System** (`artifacts/enrollment`) — React + Vite web app at `/`. School Management System Enrollment module with blue sidebar (`hsl(224,76%,28%)`). All pages use live PostgreSQL data via the API server. Pages: Dashboard, Students, Enrollment Requests, Enrolled Students, Sections/Classes, Academic Year, Reports, Settings.
 - **API Server** (`artifacts/api-server`) — Express 5 API server at `/api`
 - **Mockup Sandbox** (`artifacts/mockup-sandbox`) — Component preview server at `/__mockup`
 
@@ -18,7 +18,7 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **TypeScript version**: 5.9
 - **Frontend**: React + Vite + Tailwind CSS + shadcn/ui + wouter
 - **API framework**: Express 5
-- **Database**: PostgreSQL + Drizzle ORM
+- **Database**: PostgreSQL (raw `pool.query()` SQL in `core.ts`; no Drizzle ORM for core tables)
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)

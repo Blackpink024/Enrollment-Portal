@@ -1,81 +1,55 @@
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  Users,
-  ClipboardList,
-  UserCheck,
-  BookOpen,
-  Calendar,
-  BarChart3,
-  Settings,
-  Info,
+  Users, ClipboardList, UserCheck, BookOpen, Calendar, BarChart3, Settings, Info,
 } from "lucide-react";
-import { students, enrollmentRequests, enrolledStudents, sections, academicYears } from "@/lib/mock-data";
+
+type Summary = {
+  totalStudents: number;
+  totalSections: number;
+  totalEnrolled: number;
+  activeYear: { year: string; semester: string } | null;
+};
 
 const moduleCards = [
-  {
-    title: "Student Registration",
-    description: "Register and manage student records and personal information.",
-    icon: Users,
-    href: "/students",
-  },
-  {
-    title: "Enrollment Requests",
-    description: "Review and process incoming enrollment applications.",
-    icon: ClipboardList,
-    href: "/enrollment-requests",
-  },
-  {
-    title: "Enrolled Students",
-    description: "View and manage currently enrolled students per section.",
-    icon: UserCheck,
-    href: "/enrolled-students",
-  },
-  {
-    title: "Section Management",
-    description: "Manage class sections, advisers, rooms, and capacities.",
-    icon: BookOpen,
-    href: "/sections",
-  },
-  {
-    title: "Academic Year Setup",
-    description: "Configure academic years, semesters, and enrollment periods.",
-    icon: Calendar,
-    href: "/academic-year",
-  },
-  {
-    title: "Reports & Analytics",
-    description: "Generate enrollment reports and analytics by grade and section.",
-    icon: BarChart3,
-    href: "/reports",
-  },
+  { title: "Student Registration", description: "Register and manage student records and personal information.", icon: Users, href: "/students" },
+  { title: "Enrollment Requests", description: "Review and process incoming enrollment applications.", icon: ClipboardList, href: "/enrollment-requests" },
+  { title: "Enrolled Students", description: "View and manage currently enrolled students per section.", icon: UserCheck, href: "/enrolled-students" },
+  { title: "Section Management", description: "Manage class sections, advisers, rooms, and capacities.", icon: BookOpen, href: "/sections" },
+  { title: "Academic Year Setup", description: "Configure academic years, semesters, and enrollment periods.", icon: Calendar, href: "/academic-year" },
+  { title: "Reports & Analytics", description: "Generate enrollment reports and analytics by grade and section.", icon: BarChart3, href: "/reports" },
 ];
 
 export default function Dashboard() {
-  const activeYear = academicYears.find((y) => y.status === "Active");
-  const totalStudents = students.length;
-  const totalSections = sections.filter((s) => s.status === "Active").length;
-  const totalEnrolled = enrolledStudents.filter((s) => s.status === "Enrolled").length;
+  const [summary, setSummary] = useState<Summary>({
+    totalStudents: 0,
+    totalSections: 0,
+    totalEnrolled: 0,
+    activeYear: null,
+  });
+
+  useEffect(() => {
+    fetch("/api/dashboard-summary")
+      .then((r) => r.json())
+      .then((d) => setSummary(d))
+      .catch(() => {});
+  }, []);
 
   return (
     <AppLayout>
       <div className="max-w-6xl flex flex-col gap-6">
-        {/* Page heading */}
         <div>
           <h1 className="text-2xl font-bold text-foreground">Enrollment System</h1>
-          <p className="text-muted-foreground mt-1">
-            Welcome back, ADMIN. Here's what's happening today.
-          </p>
+          <p className="text-muted-foreground mt-1">Welcome back, ADMIN. Here's what's happening today.</p>
         </div>
 
-        {/* Module heading */}
         <div>
           <h2 className="text-sm font-semibold text-foreground">System Modules</h2>
           <p className="text-xs text-muted-foreground mt-0.5">Select a module to get started</p>
         </div>
 
-        {/* Module cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 -mt-3">
           {moduleCards.map((card) => {
             const Icon = card.icon;
@@ -99,7 +73,7 @@ export default function Dashboard() {
           })}
         </div>
 
-        {/* System Active blue banner */}
+        {/* System Active banner — live stats */}
         <div className="rounded-xl bg-primary px-5 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
@@ -108,8 +82,8 @@ export default function Dashboard() {
             <div>
               <p className="text-white font-semibold text-sm">System Active</p>
               <p className="text-white/75 text-xs mt-0.5">
-                {totalStudents} students &middot; {totalSections} sections &middot; {totalEnrolled} currently enrolled
-                {activeYear ? ` · ${activeYear.year} ${activeYear.semester}` : ""}
+                {summary.totalStudents} students &middot; {summary.totalSections} sections &middot; {summary.totalEnrolled} currently enrolled
+                {summary.activeYear ? ` · ${summary.activeYear.year} ${summary.activeYear.semester}` : ""}
               </p>
             </div>
           </div>
