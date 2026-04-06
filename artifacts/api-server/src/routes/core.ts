@@ -127,11 +127,23 @@ const initPromise: Promise<void> = (async () => {
       ('REQ-2024-0008','Nikki Reyes','Grade 7','7-B','2024-06-08','Approved','All requirements complete')
     ON CONFLICT (reference_no) DO NOTHING
   `);
-})().catch((err: Error) => console.error("core init error:", err.message));
+})();
 
-// Middleware: wait for tables to be ready before handling any request
-router.use((_req: Request, _res: Response, next: NextFunction) => {
-  initPromise.then(() => next()).catch(() => next());
+// Middleware: wait for tables to be ready; return 503 if init failed
+let initError: Error | null = null;
+initPromise.catch((err: Error) => {
+  initError = err;
+  console.error("core init error:", err.message);
+});
+
+router.use((_req: Request, res: Response, next: NextFunction) => {
+  if (initError) {
+    res.status(503).json({ error: "Service unavailable: DB initialization failed", detail: initError.message });
+    return;
+  }
+  initPromise.then(() => next()).catch((err: Error) => {
+    res.status(503).json({ error: "Service unavailable: DB initialization failed", detail: (err as Error).message });
+  });
 });
 
 // ─── Helper to generate next student ID (advisory lock prevents duplicates) ──
