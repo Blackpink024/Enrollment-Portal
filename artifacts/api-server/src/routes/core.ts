@@ -259,23 +259,31 @@ router.patch("/sections/:id", async (req: Request, res: Response) => {
   if (existing.length === 0) { res.status(404).json({ error: "Section not found" }); return; }
   const s = existing[0];
 
-  const { rows } = await pool.query(
-    `UPDATE sections SET
-      section_name=$1, grade_level=$2, adviser=$3, room=$4,
-      capacity=$5, schedule=$6, status=$7
-     WHERE id=$8 RETURNING *`,
-    [
-      sectionName ?? s.section_name,
-      gradeLevel ?? s.grade_level,
-      adviser ?? s.adviser,
-      room ?? s.room,
-      capacity ?? s.capacity,
-      schedule ?? s.schedule,
-      status ?? s.status,
-      id,
-    ]
-  );
-  res.json({ section: rows[0] });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE sections SET
+        section_name=$1, grade_level=$2, adviser=$3, room=$4,
+        capacity=$5, schedule=$6, status=$7
+       WHERE id=$8 RETURNING *`,
+      [
+        sectionName ?? s.section_name,
+        gradeLevel ?? s.grade_level,
+        adviser ?? s.adviser,
+        room ?? s.room,
+        capacity ?? s.capacity,
+        schedule ?? s.schedule,
+        status ?? s.status,
+        id,
+      ]
+    );
+    res.json({ section: rows[0] });
+  } catch (err: unknown) {
+    if ((err as { code?: string }).code === "23505") {
+      res.status(409).json({ error: "A section with that name already exists" });
+      return;
+    }
+    throw err;
+  }
 });
 
 // ─── Academic Years ───────────────────────────────────────────────────────────

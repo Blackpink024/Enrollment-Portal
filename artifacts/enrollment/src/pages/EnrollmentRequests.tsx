@@ -42,12 +42,23 @@ const gradeOptions = ["All Grades", "Grade 7", "Grade 8", "Grade 9", "Grade 10",
 export default function EnrollmentRequests() {
   const { toast } = useToast();
   const [requests, setRequests] = useState<EnrollmentRequest[]>([]);
+  const [allRequests, setAllRequests] = useState<EnrollmentRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [gradeFilter, setGradeFilter] = useState("All Grades");
   const [actionLoading, setActionLoading] = useState<number | null>(null);
   const [viewTarget, setViewTarget] = useState<EnrollmentRequest | null>(null);
+
+  const loadAll = useCallback(async () => {
+    try {
+      const res = await fetch("/api/enrollment-requests");
+      const data = await res.json();
+      setAllRequests(data.requests ?? []);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +76,7 @@ export default function EnrollmentRequests() {
     }
   }, [search, gradeFilter, statusFilter]);
 
+  useEffect(() => { loadAll(); }, [loadAll]);
   useEffect(() => { load(); }, [load]);
 
   async function updateStatus(id: number, status: "Approved" | "Rejected") {
@@ -81,22 +93,13 @@ export default function EnrollmentRequests() {
         return;
       }
       toast({ title: `Request ${status.toLowerCase()}`, description: `The enrollment request has been ${status.toLowerCase()}.` });
-      await load();
+      await Promise.all([load(), loadAll()]);
     } catch {
       toast({ title: "Network error", variant: "destructive" });
     } finally {
       setActionLoading(null);
     }
   }
-
-  // All requests (unfiltered) for count cards
-  const [allRequests, setAllRequests] = useState<EnrollmentRequest[]>([]);
-  useEffect(() => {
-    fetch("/api/enrollment-requests")
-      .then((r) => r.json())
-      .then((d) => setAllRequests(d.requests ?? []))
-      .catch(() => {});
-  }, [requests]);
 
   const counts = {
     Pending: allRequests.filter((r) => r.status === "Pending").length,
