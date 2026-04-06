@@ -1,29 +1,33 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
 import { pool } from "@workspace/db";
 
 const router = Router();
 
 // ─── Table creation + seed on startup ────────────────────────────────────────
+// All four tables are created and seeded in a single init promise.
+// Route handlers await this promise before processing any request,
+// ensuring the DB is ready even on the first cold-start request.
 
-pool.query(`
-  CREATE TABLE IF NOT EXISTS students (
-    id SERIAL PRIMARY KEY,
-    student_id TEXT UNIQUE NOT NULL,
-    first_name TEXT NOT NULL,
-    last_name TEXT NOT NULL,
-    grade_level TEXT NOT NULL,
-    section TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'Active',
-    gender TEXT NOT NULL,
-    email TEXT,
-    contact_number TEXT,
-    date_of_birth TEXT,
-    address TEXT,
-    guardian_name TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-  )
-`).then(() =>
-  pool.query(`
+const initPromise: Promise<void> = (async () => {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS students (
+      id SERIAL PRIMARY KEY,
+      student_id TEXT UNIQUE NOT NULL,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      grade_level TEXT NOT NULL,
+      section TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Active',
+      gender TEXT NOT NULL,
+      email TEXT,
+      contact_number TEXT,
+      date_of_birth TEXT,
+      address TEXT,
+      guardian_name TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
     INSERT INTO students (student_id, first_name, last_name, grade_level, section, status, gender, email, contact_number, date_of_birth, address, guardian_name)
     VALUES
       ('2024-0001','Maria','Santos','Grade 11','11-STEM-A','Active','Female','maria.santos@email.com','09171234567','2007-03-15','123 Rizal St., Manila','Jose Santos'),
@@ -37,24 +41,23 @@ pool.query(`
       ('2024-0009','Isabella','Cruz','Grade 7','7-A','Active','Female','isabella.cruz@email.com','09911234567','2011-02-14','579 Legaspi St., Paranaque','Fernando Cruz'),
       ('2024-0010','Daniel','Aquino','Grade 11','11-ICT-A','Active','Male','daniel.aquino@email.com','09221234567','2007-08-19','864 Katipunan Ave., Quezon City','Rosario Aquino')
     ON CONFLICT (student_id) DO NOTHING
-  `)
-).catch((err: Error) => console.error("students table error:", err.message));
+  `);
 
-pool.query(`
-  CREATE TABLE IF NOT EXISTS sections (
-    id SERIAL PRIMARY KEY,
-    section_name TEXT UNIQUE NOT NULL,
-    grade_level TEXT NOT NULL,
-    adviser TEXT NOT NULL,
-    room TEXT NOT NULL,
-    capacity INTEGER NOT NULL DEFAULT 40,
-    enrolled INTEGER NOT NULL DEFAULT 0,
-    schedule TEXT,
-    status TEXT NOT NULL DEFAULT 'Active',
-    created_at TIMESTAMPTZ DEFAULT NOW()
-  )
-`).then(() =>
-  pool.query(`
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sections (
+      id SERIAL PRIMARY KEY,
+      section_name TEXT UNIQUE NOT NULL,
+      grade_level TEXT NOT NULL,
+      adviser TEXT NOT NULL,
+      room TEXT NOT NULL,
+      capacity INTEGER NOT NULL DEFAULT 40,
+      enrolled INTEGER NOT NULL DEFAULT 0,
+      schedule TEXT,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
     INSERT INTO sections (section_name, grade_level, adviser, room, capacity, enrolled, schedule, status)
     VALUES
       ('7-A','Grade 7','Mrs. Santos','Room 101',45,42,'Mon-Fri 7:00AM-3:00PM','Active'),
@@ -72,24 +75,23 @@ pool.query(`
       ('12-STEM-A','Grade 12','Mrs. Castillo','STE Lab 2',40,39,'Mon-Fri 7:00AM-4:00PM','Active'),
       ('12-ABM-A','Grade 12','Mr. Bautista','Room 601',40,40,'Mon-Fri 7:00AM-4:00PM','Active')
     ON CONFLICT (section_name) DO NOTHING
-  `)
-).catch((err: Error) => console.error("sections table error:", err.message));
+  `);
 
-pool.query(`
-  CREATE TABLE IF NOT EXISTS academic_years (
-    id SERIAL PRIMARY KEY,
-    year TEXT NOT NULL,
-    semester TEXT NOT NULL,
-    start_date TEXT,
-    end_date TEXT,
-    enrollment_start TEXT,
-    enrollment_end TEXT,
-    status TEXT NOT NULL DEFAULT 'Upcoming',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE (year, semester)
-  )
-`).then(() =>
-  pool.query(`
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS academic_years (
+      id SERIAL PRIMARY KEY,
+      year TEXT NOT NULL,
+      semester TEXT NOT NULL,
+      start_date TEXT,
+      end_date TEXT,
+      enrollment_start TEXT,
+      enrollment_end TEXT,
+      status TEXT NOT NULL DEFAULT 'Upcoming',
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE (year, semester)
+    )
+  `);
+  await pool.query(`
     INSERT INTO academic_years (year, semester, start_date, end_date, enrollment_start, enrollment_end, status)
     VALUES
       ('2024-2025','1st Semester','2024-06-03','2024-10-25','2024-05-27','2024-06-07','Active'),
@@ -97,23 +99,22 @@ pool.query(`
       ('2023-2024','1st Semester','2023-06-05','2023-10-27','2023-05-29','2023-06-02','Completed'),
       ('2023-2024','2nd Semester','2023-11-06','2024-03-29','2023-10-30','2023-11-03','Completed')
     ON CONFLICT (year, semester) DO NOTHING
-  `)
-).catch((err: Error) => console.error("academic_years table error:", err.message));
+  `);
 
-pool.query(`
-  CREATE TABLE IF NOT EXISTS enrollment_requests (
-    id SERIAL PRIMARY KEY,
-    reference_no TEXT UNIQUE NOT NULL,
-    student_name TEXT NOT NULL,
-    grade_level TEXT NOT NULL,
-    preferred_section TEXT,
-    submitted_date TEXT,
-    status TEXT NOT NULL DEFAULT 'Pending',
-    remarks TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-  )
-`).then(() =>
-  pool.query(`
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS enrollment_requests (
+      id SERIAL PRIMARY KEY,
+      reference_no TEXT UNIQUE NOT NULL,
+      student_name TEXT NOT NULL,
+      grade_level TEXT NOT NULL,
+      preferred_section TEXT,
+      submitted_date TEXT,
+      status TEXT NOT NULL DEFAULT 'Pending',
+      remarks TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
     INSERT INTO enrollment_requests (reference_no, student_name, grade_level, preferred_section, submitted_date, status, remarks)
     VALUES
       ('REQ-2024-0001','Lorenzo Villanueva','Grade 7','7-A','2024-06-01','Pending','Awaiting document submission'),
@@ -125,13 +126,20 @@ pool.query(`
       ('REQ-2024-0007','Jerome Pascual','Grade 11','11-HUMSS-A','2024-06-07','For Review','Needs Grade 10 card'),
       ('REQ-2024-0008','Nikki Reyes','Grade 7','7-B','2024-06-08','Approved','All requirements complete')
     ON CONFLICT (reference_no) DO NOTHING
-  `)
-).catch((err: Error) => console.error("enrollment_requests table error:", err.message));
+  `);
+})().catch((err: Error) => console.error("core init error:", err.message));
 
-// ─── Helper to generate next student ID ──────────────────────────────────────
-async function nextStudentId(): Promise<string> {
+// Middleware: wait for tables to be ready before handling any request
+router.use((_req: Request, _res: Response, next: NextFunction) => {
+  initPromise.then(() => next()).catch(() => next());
+});
+
+// ─── Helper to generate next student ID (advisory lock prevents duplicates) ──
+async function nextStudentId(client: Awaited<ReturnType<typeof pool.connect>>): Promise<string> {
   const year = new Date().getFullYear();
-  const { rows } = await pool.query(
+  // Advisory lock scoped to student_id generation; released at end of transaction
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('student_id_seq'))");
+  const { rows } = await client.query(
     "SELECT student_id FROM students WHERE student_id LIKE $1 ORDER BY student_id DESC LIMIT 1",
     [`${year}-%`]
   );
@@ -185,14 +193,24 @@ router.post("/students", async (req: Request, res: Response) => {
     return;
   }
 
-  const studentId = await nextStudentId();
-  const { rows } = await pool.query(
-    `INSERT INTO students (student_id, first_name, last_name, grade_level, section, gender, status, email, contact_number, date_of_birth, address, guardian_name)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [studentId, firstName, lastName, gradeLevel, section, gender, status ?? "Active",
-      email ?? null, contactNumber ?? null, dateOfBirth ?? null, address ?? null, guardianName ?? null]
-  );
-  res.status(201).json({ student: rows[0] });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const studentId = await nextStudentId(client);
+    const { rows } = await client.query(
+      `INSERT INTO students (student_id, first_name, last_name, grade_level, section, gender, status, email, contact_number, date_of_birth, address, guardian_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [studentId, firstName, lastName, gradeLevel, section, gender, status ?? "Active",
+        email ?? null, contactNumber ?? null, dateOfBirth ?? null, address ?? null, guardianName ?? null]
+    );
+    await client.query("COMMIT");
+    res.status(201).json({ student: rows[0] });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 });
 
 // ─── Sections ────────────────────────────────────────────────────────────────
